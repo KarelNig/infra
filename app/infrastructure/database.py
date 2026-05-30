@@ -9,10 +9,17 @@ from motor.motor_asyncio import AsyncIOMotorClient
 
 # PostgreSQL setup
 DEFAULT_PG_URL = (
-    "postgresql+asyncpg://postgres:postgres@localhost:5432/infraguard"
+    "postgresql+psycopg://postgres:postgres@127.0.0.1:5434/infraguard"
 )
 POSTGRES_URL = os.getenv("DATABASE_URL", DEFAULT_PG_URL)
-engine = create_async_engine(POSTGRES_URL, echo=True)
+engine = create_async_engine(
+    POSTGRES_URL,
+    echo=True,
+    pool_pre_ping=True,
+    pool_recycle=1800,
+    pool_size=5,
+    max_overflow=10,
+)
 AsyncSessionLocal = async_sessionmaker(
     bind=engine, class_=AsyncSession, expire_on_commit=False
 )
@@ -28,7 +35,7 @@ async def get_db():
 
 
 # MongoDB setup
-MONGO_URL = os.getenv("MONGO_URL", "mongodb://admin:admin@localhost:27017")
+MONGO_URL = os.getenv("MONGO_URL", "mongodb://admin:admin@127.0.0.1:27017")
 mongo_client = AsyncIOMotorClient(MONGO_URL)
 mongo_db = mongo_client["infraguard"]
 

@@ -36,3 +36,9 @@ _override.tf.json
 
 # Environment variables
 .env
+
+# Claude Code local config
+.claude/
+
+# Virtual environment
+venv/

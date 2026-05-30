@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InfraGuard · Live Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:     #111217;
+      --panel:  #181b1f;
+      --border: #2c3038;
+      --text:   #d8d9da;
+      --muted:  #6c717a;
+      --green:  #73bf69;
+      --yellow: #fade2a;
+      --red:    #f2495c;
+      --blue:   #5794f2;
+      --orange: #ff9830;
+      --font:   -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --mono:   'Courier New', monospace;
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
+
+    body { display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ── Header ─────────────────────────────────────────────────────── */
+    header {
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; height: 44px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .logo { font-size: 1rem; font-weight: 700; letter-spacing: .08em; color: var(--orange); }
+    .logo-sub { font-weight: 400; color: var(--muted); font-size: .72rem; margin-left: 8px; }
+
+    .hdr-right {
+      display: flex; align-items: center; gap: 24px;
+      font-size: .72rem; color: var(--muted); font-family: var(--mono);
+    }
+
+    .srv-badge { display: flex; align-items: center; gap: 6px; }
+
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted); flex-shrink: 0;
+      transition: background .3s, box-shadow .3s;
+    }
+    .dot.on  { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 2s infinite; }
+    .dot.off { background: var(--red);   box-shadow: 0 0 4px var(--red); }
+
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
+
+    /* ── Main grid ──────────────────────────────────────────────────── */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-rows: 250px 1fr 1fr;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 12px 20px;
+      overflow: hidden;
+    }
+
+    .g-gauge1 { grid-row: 1; grid-column: 1; }
+    .g-gauge2 { grid-row: 1; grid-column: 2; }
+    .g-line   { grid-row: 2; grid-column: 1 / span 2; }
+    .g-bar    { grid-row: 3; grid-column: 1; }
+    .g-log    { grid-row: 3; grid-column: 2; }
+
+    /* ── Panel ──────────────────────────────────────────────────────── */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      transition: border-color .2s;
+    }
+    .panel:hover { border-color: rgba(87,148,242,.4); }
+
+    .panel-hd {
+      flex-shrink: 0;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: .67rem; font-weight: 600;
+      letter-spacing: .1em; text-transform: uppercase;
+      color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .tag { font-size: .6rem; padding: 1px 7px; border-radius: 2px; font-weight: 600; letter-spacing: .05em; }
+    .tag-local { background: rgba(87,148,242,.2);  color: var(--blue); }
+    .tag-prod  { background: rgba(255,152,48,.18); color: var(--orange); }
+    .tag-sim   { background: rgba(242,73,92,.15);  color: var(--red); font-style: italic; }
+
+    .chart-wrap { flex: 1; min-height: 0; }
+
+    /* ── Event log ──────────────────────────────────────────────────── */
+    .log-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+    .log-scroll::-webkit-scrollbar { width: 4px; }
+    .log-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .log-row {
+      display: grid;
+      grid-template-columns: 68px 72px 1fr auto;
+      align-items: center; gap: 8px;
+      padding: 5px 12px;
+      font-size: .7rem; font-family: var(--mono);
+      border-bottom: 1px solid rgba(255,255,255,.025);
+      animation: slideIn .22s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-6px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .log-time  { color: var(--muted); font-size: .66rem; }
+    .srv-local { color: var(--blue); }
+    .srv-prod  { color: var(--orange); }
+
+    .badge {
+      font-size: .58rem; padding: 1px 5px; border-radius: 2px;
+      font-weight: 700; letter-spacing: .06em;
+    }
+    .ok    { background: rgba(115,191,105,.2); color: var(--green); }
+    .warn  { background: rgba(250,222,42,.2);  color: var(--yellow); }
+    .crit  { background: rgba(242,73,92,.2);   color: var(--red); }
+    .spike { background: rgba(255,152,48,.25); color: var(--orange); }
+
+    /* ── Footer ─────────────────────────────────────────────────────── */
+    footer {
+      flex-shrink: 0;
+      padding: 6px 20px;
+      border-top: 1px solid var(--border);
+      font-size: .62rem; color: var(--muted); font-family: var(--mono);
+      display: flex; justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">&#9889; InfraGuard<span class="logo-sub">Real-time Monitoring</span></div>
+  <div class="hdr-right">
+    <div class="srv-badge">
+      <div class="dot" id="dot1"></div>
+      <span id="lbl1">local-pc · connecting…</span>
+    </div>
+    <div class="srv-badge">
+      <div class="dot" id="dot2"></div>
+      <span id="lbl2">prod-web-cluster · connecting…</span>
+    </div>
+    <span id="lastTs">—</span>
+  </div>
+</header>
+
+<main>
+  <!-- Row 1: CPU Gauges (speedometer) -->
+  <div class="panel g-gauge1">
+    <div class="panel-hd">CPU Gauge<span class="tag tag-local">local-pc · id:1</span></div>
+    <div class="chart-wrap" id="g1"></div>
+  </div>
+
+  <div class="panel g-gauge2">
+    <div class="panel-hd">CPU Gauge<span class="tag tag-prod">prod-web-cluster · id:2</span></div>
+    <div class="chart-wrap" id="g2"></div>
+  </div>
+
+  <!-- Row 2: Line chart with gradient — CPU history, both servers -->
+  <div class="panel g-line">
+    <div class="panel-hd">
+      CPU History — Both Servers
+      <span style="font-size:.6rem;color:var(--muted)">last 40 readings</span>
+    </div>
+    <div class="chart-wrap" id="lc"></div>
+  </div>
+
+  <!-- Row 3: Bar chart — current snapshot comparison -->
+  <div class="panel g-bar">
+    <div class="panel-hd">
+      Server Metrics — Current Snapshot
+      <span class="tag tag-sim">live compare</span>
+    </div>
+    <div class="chart-wrap" id="bc"></div>
+  </div>
+
+  <!-- Row 3: Event log -->
+  <div class="panel g-log">
+    <div class="panel-hd">
+      Event Stream
+      <span id="evtCnt" style="color:var(--blue)">0 events</span>
+    </div>
+    <div class="log-scroll" id="logBody"></div>
+  </div>
+</main>
+
+<footer>
+  <span>InfraGuard v2.0 · Apache ECharts · Dual-server real-time monitoring</span>
+  <span id="footerTs">—</span>
+</footer>
+
+<script>
+var MAX_HIST = 40;
+
+var P = {
+  bg: '#181b1f', border: '#2c3038', text: '#d8d9da', muted: '#6c717a',
+  green: '#73bf69', yellow: '#fade2a', red: '#f2495c',
+  blue: '#5794f2', orange: '#ff9830',
+};
+
+// Per-server state
+var srv = {
+  1: { name: 'local-pc',         cpu: [], mem: [], cpu0: 0, mem0: 0, delay: 1000 },
+  2: { name: 'prod-web-cluster', cpu: [], mem: [], cpu0: 0, mem0: 0, delay: 1000 },
+};
+var evtCount = 0;
+
+// ── Gauge (speedometer style) ──────────────────────────────────────────────
+function makeGauge(domId) {
+  var c = echarts.init(document.getElementById(domId));
+  c.setOption({
+    backgroundColor: 'transparent',
+    series: [{
+      type: 'gauge',
+      startAngle: 210, endAngle: -30,
+      min: 0, max: 100,
+      radius: '90%', center: ['50%', '62%'],
+      splitNumber: 5,
+      axisLine: {
+        lineStyle: {
+          width: 14,
+          color: [[0.60, P.green], [0.85, P.yellow], [1.00, P.red]],
+        }
+      },
+      pointer: { length: '65%', width: 5, itemStyle: { color: 'auto' } },
+      axisTick:  { distance: -16, length: 6,  lineStyle: { color: '#fff', width: 1 } },
+      splitLine: { distance: -22, length: 14, lineStyle: { color: '#fff', width: 2 } },
+      axisLabel: {
+        distance: 22, color: P.muted, fontSize: 10,
+        formatter: function(v) { return (v === 0 || v === 50 || v === 100) ? String(v) : ''; },
+      },
+      title: { show: false },
+      detail: {
+        valueAnimation: true,
+        formatter: '{value}%',
+        color: P.text, fontSize: 28, fontWeight: 700,
+        offsetCenter: [0, '28%'],
+      },
+      data: [{ value: 0 }],
+    }],
+  });
+  return c;
+}
+
+// ── Line chart with gradient fill ─────────────────────────────────────────
+function makeLineChart(domId) {
+  var empty = [];
+  for (var i = 0; i < MAX_HIST; i++) empty.push('');
+
+  var c = echarts.init(document.getElementById(domId));
+  c.setOption({
+    backgroundColor: 'transparent',
+    grid: { top: 28, right: 20, bottom: 24, left: 50 },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: P.bg, borderColor: P.border,
+      textStyle: { color: P.text, fontSize: 11 },
+    },
+    legend: {
+      data: ['local-pc', 'prod-web'],
+      top: 4, right: 6,
+      textStyle: { color: P.muted, fontSize: 10 },
+      itemWidth: 14, itemHeight: 2,
+    },
+    xAxis: {
+      type: 'category', data: empty, boundaryGap: false,
+      axisLine: { lineStyle: { color: P.border } },
+      axisLabel: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+    },
+    yAxis: {
+      type: 'value', min: 0, max: 100,
+      splitLine: { lineStyle: { color: P.border, type: 'dashed' } },
+      axisLabel: { color: P.muted, fontSize: 10, formatter: '{value}%' },
+    },
+    series: [
+      {
+        name: 'local-pc', type: 'line', smooth: true, symbol: 'none',
+        lineStyle: { color: P.blue, width: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(87,148,242,0.38)' },
+            { offset: 1, color: 'rgba(87,148,242,0)' },
+          ])
+        },
+        data: [],
+      },
+      {
+        name: 'prod-web', type: 'line', smooth: true, symbol: 'none',
+        lineStyle: { color: P.orange, width: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(255,152,48,0.32)' },
+            { offset: 1, color: 'rgba(255,152,48,0)' },
+          ])
+        },
+        data: [],
+      },
+    ],
+  });
+  return c;
+}
+
+// ── Bar chart — grouped current CPU & MEM for both servers ─────────────────
+function makeBarChart(domId) {
+  var c = echarts.init(document.getElementById(domId));
+  c.setOption({
+    backgroundColor: 'transparent',
+    grid: { top: 32, right: 16, bottom: 32, left: 50 },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: P.bg, borderColor: P.border,
+      textStyle: { color: P.text, fontSize: 11 },
+      formatter: function(params) {
+        return params.map(function(p) {
+          return p.marker + p.seriesName + ': <b>' + p.value + '%</b>';
+        }).join('<br>');
+      },
+    },
+    legend: {
+      data: ['local-pc', 'prod-web'],
+      top: 4, right: 4,
+      textStyle: { color: P.muted, fontSize: 10 },
+      itemWidth: 10, itemHeight: 10,
+    },
+    xAxis: {
+      type: 'category',
+      data: ['CPU %', 'Memory %'],
+      axisLine: { lineStyle: { color: P.border } },
+      axisLabel: { color: P.muted, fontSize: 11 },
+      axisTick: { lineStyle: { color: P.border } },
+    },
+    yAxis: {
+      type: 'value', min: 0, max: 100,
+      splitLine: { lineStyle: { color: P.border, type: 'dashed' } },
+      axisLabel: { color: P.muted, fontSize: 10, formatter: '{value}%' },
+    },
+    series: [
+      {
+        name: 'local-pc', type: 'bar', barGap: '5%', barMaxWidth: 44,
+        data: [{ value: 0, itemStyle: { color: P.blue } }, { value: 0, itemStyle: { color: P.blue } }],
+      },
+      {
+        name: 'prod-web', type: 'bar', barMaxWidth: 44,
+        data: [{ value: 0, itemStyle: { color: P.orange } }, { value: 0, itemStyle: { color: P.orange } }],
+      },
+    ],
+  });
+  return c;
+}
+
+// ── Init all charts ─────────────────────────────────────────────────────────
+var gChart1 = makeGauge('g1');
+var gChart2 = makeGauge('g2');
+var lChart  = makeLineChart('lc');
+var bChart  = makeBarChart('bc');
+
+window.addEventListener('resize', function() {
+  [gChart1, gChart2, lChart, bChart].forEach(function(c) { c.resize(); });
+});
+
+// ── Connection status ───────────────────────────────────────────────────────
+function setOnline(id, online) {
+  document.getElementById('dot' + id).className = 'dot ' + (online ? 'on' : 'off');
+  document.getElementById('lbl' + id).textContent =
+    srv[id].name + ' · ' + (online ? 'online' : 'offline');
+}
+
+// ── Incoming metric ─────────────────────────────────────────────────────────
+function colorFor(v, base) {
+  return v >= 85 ? P.red : v >= 60 ? P.yellow : base;
+}
+
+function onMetric(id, data) {
+  var cpu = parseFloat(data.cpu_usage);
+  var mem = parseFloat(data.memory_usage);
+  var ts  = data.timestamp || new Date().toISOString();
+  var s   = srv[id];
+
+  s.cpu.push(cpu);
+  s.mem.push(mem);
+  s.cpu0 = cpu;
+  s.mem0 = mem;
+  if (s.cpu.length > MAX_HIST) s.cpu.shift();
+  if (s.mem.length > MAX_HIST) s.mem.shift();
+
+  // Gauge: update value only (preserves full option already set)
+  (id === 1 ? gChart1 : gChart2).setOption({ series: [{ data: [{ value: cpu }] }] });
+
+  // Line: redraw both series from shared state
+  lChart.setOption({ series: [{ data: srv[1].cpu }, { data: srv[2].cpu }] });
+
+  // Bar: current snapshot, color changes with severity
+  bChart.setOption({
+    series: [
+      {
+        data: [
+          { value: srv[1].cpu0, itemStyle: { color: colorFor(srv[1].cpu0, P.blue) } },
+          { value: srv[1].mem0, itemStyle: { color: colorFor(srv[1].mem0, P.blue) } },
+        ],
+      },
+      {
+        data: [
+          { value: srv[2].cpu0, itemStyle: { color: colorFor(srv[2].cpu0, P.orange) } },
+          { value: srv[2].mem0, itemStyle: { color: colorFor(srv[2].mem0, P.orange) } },
+        ],
+      },
+    ],
+  });
+
+  addLog(id, cpu, mem, ts);
+
+  var t = new Date(ts).toLocaleTimeString('en-US', { hour12: false });
+  document.getElementById('footerTs').textContent = 'Last update: ' + t;
+  document.getElementById('lastTs').textContent = t;
+}
+
+// ── Event log ───────────────────────────────────────────────────────────────
+function badgeHtml(id, cpu) {
+  if (cpu >= 85) {
+    var extra = id === 2 ? ' <span class="badge spike">SPIKE</span>' : '';
+    return '<span class="badge crit">CRIT</span>' + extra;
+  }
+  if (cpu >= 60) return '<span class="badge warn">WARN</span>';
+  return '<span class="badge ok">OK</span>';
+}
+
+function addLog(id, cpu, mem, ts) {
+  evtCount++;
+  var time = new Date(ts).toLocaleTimeString('en-US', { hour12: false });
+  var row  = document.createElement('div');
+  row.className = 'log-row';
+  row.innerHTML =
+    '<span class="log-time">' + time + '</span>' +
+    '<span class="' + (id === 1 ? 'srv-local' : 'srv-prod') + '">' +
+      srv[id].name.split('-')[0] +
+    '</span>' +
+    '<span>CPU <b>' + cpu.toFixed(1) + '%</b>  MEM ' + mem.toFixed(1) + '%</span>' +
+    '<span>' + badgeHtml(id, cpu) + '</span>';
+
+  var lb = document.getElementById('logBody');
+  lb.insertBefore(row, lb.firstChild);
+  if (lb.children.length > 80) lb.removeChild(lb.lastChild);
+  document.getElementById('evtCnt').textContent = evtCount + ' events';
+}
+
+// ── WebSocket — exponential-backoff reconnect ───────────────────────────────
+function connect(id) {
+  var ws = new WebSocket('ws://127.0.0.1:8000/ws/metrics/' + id);
+
+  ws.onopen = function() {
+    setOnline(id, true);
+    srv[id].delay = 1000;
+  };
+
+  ws.onmessage = function(evt) {
+    try { onMetric(id, JSON.parse(evt.data)); } catch (e) {}
+  };
+
+  ws.onerror = function() { setOnline(id, false); };
+
+  ws.onclose = function() {
+    setOnline(id, false);
+    setTimeout(function() { connect(id); }, srv[id].delay);
+    srv[id].delay = Math.min(srv[id].delay * 2, 16000);
+  };
+}
+
+connect(1);
+connect(2);
+</script>
+</body>
+</html>
